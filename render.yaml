@@ -9,7 +9,7 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
-      - key: admin
+      - key: ADMIN_LOGIN
         value: admin
       - key: abduabdu2008
         sync: true
