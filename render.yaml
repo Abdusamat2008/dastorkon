@@ -11,7 +11,7 @@ services:
         sync: false
       - key: ADMIN_LOGIN
         value: admin
-      - key: ADMIN_PASSWORD
+      - key: abduabdu2008
         sync: false
       - key: SEED_DEMO
         value: "true"
