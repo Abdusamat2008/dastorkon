@@ -7,12 +7,12 @@ services:
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
-      - key: DATABASE_URL
+     - key: DATABASE_URL
         sync: false
       - key: ADMIN_LOGIN
         value: admin
-      - key: abduabdu2008
-        sync: true
+      - key: ADMIN_PASSWORD: abduabdu2008
+        sync: false
       - key: SEED_DEMO
         value: "true"
       - key: PAYMENTS_DEMO
