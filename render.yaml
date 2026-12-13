@@ -9,10 +9,10 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
-      - key: ADMIN_LOGIN
+      - key: admin
         value: admin
       - key: abduabdu2008
-        sync: false
+        sync: true
       - key: SEED_DEMO
         value: "true"
       - key: PAYMENTS_DEMO
