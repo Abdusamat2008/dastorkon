@@ -9,9 +9,9 @@ services:
     envVars:
      - key: postgresql://neondb_owner:npg_DZu0yEIj4gLV@ep-shiny-block-bh32hqh9-pooler.c-10.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
         sync: false
-      - key: ADMIN_LOGIN
+      - key: abdusamat
         value: admin
-      - key: ADMIN_PASSWORD
+      - key: abduabdu2008
         sync: false
       - key: SEED_DEMO
         value: "true"
