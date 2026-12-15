@@ -1,4 +1,6 @@
 // Общие инструменты: безопасные шаблоны, запросы, окна, уведомления
+import { translate, tr, locale } from './i18n.js';
+export { tr };
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -7,7 +9,7 @@ export const raw = s => new Raw(s);
 const escape = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const show = v => v instanceof Raw ? v.s : Array.isArray(v) ? v.map(show).join('') : v === false || v === null || v === undefined ? '' : escape(v);
 export const h = (parts, ...values) => new Raw(parts.reduce((out, p, i) => out + p + (i < values.length ? show(values[i]) : ''), ''));
-export const render = (el, tpl) => { el.innerHTML = String(tpl); };
+export const render = (el, tpl) => { el.innerHTML = String(tpl); translate(el); };
 
 export const session = {
   get token() { try { return localStorage.getItem('token'); } catch { return this._t; } },
@@ -32,7 +34,7 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
 export function toast(message, kind = 'ok') {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
-  el.textContent = message;
+  el.textContent = tr(message);
   // поверх открытого окна, иначе уведомление окажется под ним
   const open = $$('dialog[open]').at(-1);
   (open || $('#toasts')).append(el);
@@ -78,14 +80,19 @@ export async function uploadImage(file, max = 1100) {
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
   return (await api('/images', { method: 'POST', body: { data: c.toDataURL('image/jpeg', 0.82) } })).id;
 }
-export const img = id => (id ? '/img/' + id : '');
 
 export const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
 export const seats = n => `${n} ${plural(n, 'место', 'места', 'мест')}`;
 const TZ = 'Asia/Bishkek';
 export const money = n => new Intl.NumberFormat('ru-RU').format(n || 0) + ' сом';
+export const img = id => (!id ? '' : id.startsWith('/') ? id : '/img/' + id);
 export const time = t => new Intl.DateTimeFormat('ru-RU', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(t);
-export const dateTime = t => new Intl.DateTimeFormat('ru-RU', { timeZone: TZ, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(t);
+const KY_MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+export const dateTime = t => {
+  if (locale !== 'ky-KG') return new Intl.DateTimeFormat(locale, { timeZone: TZ, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(t);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map(x => [x.type, x.value]));
+  return `${p.day}-${KY_MONTHS[p.month - 1]}, ${p.hour}:${p.minute}`;
+};
 export const today = (shift = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(Date.now() + shift * 864e5);
 
 export const STATUS = {

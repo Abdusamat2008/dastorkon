@@ -1,4 +1,4 @@
-import { $, $$, h, render, api, modal, toast, attempt, onSubmit } from './core.js';
+import { $, $$, h, render, api, modal, toast, attempt, onSubmit, dateTime, tr } from './core.js';
 
 export async function dashboard(el) {
   let data;
@@ -7,6 +7,14 @@ export async function dashboard(el) {
     render(el, h`<div class="page">
       <div class="head"><h1>Заведения</h1><button type="button" class="btn" id="add">Подключить заведение</button></div>
       <div class="kpis"><div><b>${data.venues.length}</b>заведений</div><div><b>${data.stats.clients}</b>гостей</div><div><b>${data.stats.bookings}</b>броней</div></div>
+      <section class="card"><h3>Заявки на подключение</h3>
+        ${data.leads.length ? data.leads.map(l => h`<div class="row lead-row ${l.done ? 'done' : ''}"><div class="grow"><b>${l.business}</b><small>${l.name}, ${dateTime(l.at)}${l.comment ? `. ${l.comment}` : ''}</small></div><a href="tel:${l.phone}">${l.phone}</a>
+          <button type="button" class="btn small alt" data-lead="${l.id}">${l.done ? 'Вернуть в новые' : 'Обработана'}</button><button type="button" class="link" data-droplead="${l.id}">Удалить</button></div>`) : h`<p class="mute">Заявок пока нет. Они приходят с главной страницы.</p>`}
+      </section>
+      <section class="card"><h3>Ваши контакты на главной странице</h3>
+        <form class="form" id="contacts"><div class="grid2"><label>Телефон для звонков<input name="phone" value="${data.contacts.phone}" placeholder="+996 700 123 456"></label><label>WhatsApp<input name="whatsapp" value="${data.contacts.whatsapp}" placeholder="996700123456"></label></div><button class="btn small">Сохранить</button></form>
+      </section>
+      <h2>Подключённые заведения</h2>
       ${data.venues.length ? data.venues.map(v => h`<article class="card" data-id="${v.id}">
         <header><h3>${v.name}</h3><span class="badge ${v.published ? 'ok' : 'mute'}">${v.published ? 'Опубликовано' : 'Скрыто'}</span></header>
         <p class="mute">${v.kind}. Столов для брони: ${v.tables}, комнат: ${v.rooms}</p>
@@ -20,6 +28,13 @@ export async function dashboard(el) {
         </div></article>`) : h`<div class="empty"><h2>Подключите первое заведение</h2><p>Создайте его, нарисуйте зал, отметьте точки брони и опубликуйте.</p></div>`}
     </div>`);
     $('#add', el).addEventListener('click', addVenue);
+    onSubmit($('#contacts', el), async body => { await api('/admin/settings', { method: 'PUT', body }); toast('Сохранено'); });
+    $$('[data-lead]', el).forEach(b => b.addEventListener('click', () => attempt(async () => {
+      await api('/admin/leads/' + b.dataset.lead, { method: 'POST', body: { done: !data.leads.find(l => l.id === b.dataset.lead).done } }); await load();
+    }, b)));
+    $$('[data-droplead]', el).forEach(b => b.addEventListener('click', () => {
+      if (confirm(tr('Удалить заявку?'))) attempt(async () => { await api('/admin/leads/' + b.dataset.droplead, { method: 'DELETE' }); await load(); }, b);
+    }));
     $$('[data-act]', el).forEach(b => b.addEventListener('click', () => {
       const v = data.venues.find(x => x.id === b.closest('[data-id]').dataset.id);
       if (b.dataset.act === 'publish') attempt(async () => {
@@ -27,7 +42,7 @@ export async function dashboard(el) {
         toast(v.published ? 'Скрыто от гостей' : 'Опубликовано'); await load();
       }, b);
       if (b.dataset.act === 'accounts') accounts(v);
-      if (b.dataset.act === 'delete' && prompt(`Удалить «${v.name}» со всеми данными? Введите название для подтверждения`) === v.name)
+      if (b.dataset.act === 'delete' && prompt(tr(`Удалить «${v.name}» со всеми данными? Введите название для подтверждения`)) === v.name)
         attempt(async () => { await api('/admin/venues/' + v.id, { method: 'DELETE' }); toast('Удалено'); await load(); }, b);
     }));
   };

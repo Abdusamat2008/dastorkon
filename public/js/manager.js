@@ -1,5 +1,5 @@
 // Панель общепита (редактор)
-import { $, $$, h, render, api, modal, toast, attempt, onSubmit, uploadImage, img, money, time, dateTime, badge, live } from './core.js';
+import { $, $$, h, render, api, modal, toast, attempt, onSubmit, uploadImage, img, money, time, dateTime, badge, live, tr } from './core.js';
 
 const TABS = [['bookings', 'Брони'], ['menu', 'Меню и стоп-лист'], ['profile', 'Профиль'], ['staff', 'Персонал'], ['finance', 'Деньги']];
 
@@ -30,7 +30,7 @@ async function bookings(box, venue) {
         ${['review', 'awaiting_payment', 'confirmed'].includes(b.status) ? h`<button type="button" class="btn small danger" data-id="${b.id}" data-act="cancel">Отменить</button>` : ''}
       </div></article>`)}` : h`<div class="empty"><h2>Броней пока нет</h2><p>Новые брони появятся здесь сами.</p></div>`);
     $$('[data-act]', box).forEach(x => x.addEventListener('click', () => {
-      if (x.dataset.act === 'cancel' && !confirm('Отменить бронь гостя?')) return;
+      if (x.dataset.act === 'cancel' && !confirm(tr('Отменить бронь гостя?'))) return;
       attempt(async () => { await api('/manager/bookings/' + x.dataset.id, { method: 'POST', body: { action: x.dataset.act } }); await load(); }, x);
     }));
   };
@@ -74,7 +74,7 @@ async function menu(box) {
     $('#adddish', box).addEventListener('click', () => dish());
     $$('[data-rename]', box).forEach(b => b.addEventListener('click', () => category(data.categories.find(c => c.id === b.dataset.rename))));
     $$('[data-delcat]', box).forEach(b => b.addEventListener('click', () => {
-      if (confirm('Удалить каталог?')) attempt(async () => { await api('/manager/categories/' + b.dataset.delcat, { method: 'DELETE' }); await load(); }, b);
+      if (confirm(tr('Удалить каталог?'))) attempt(async () => { await api('/manager/categories/' + b.dataset.delcat, { method: 'DELETE' }); await load(); }, b);
     }));
     $$('[data-edit]', box).forEach(b => b.addEventListener('click', () => dish(data.dishes.find(d => d.id === b.dataset.edit))));
     $$('[data-stop]', box).forEach(i => i.addEventListener('change', () => attempt(async () => {
@@ -106,7 +106,7 @@ async function menu(box) {
     wirePhotos(d);
     onSubmit($('form', d), async body => { await api('/manager/dishes' + (x ? '/' + x.id : ''), { method: x ? 'PUT' : 'POST', body }); d.close(); toast('Сохранено'); await load(); });
     $('#del', d)?.addEventListener('click', e => {
-      if (confirm(`Удалить «${x.name}»?`)) attempt(async () => { await api('/manager/dishes/' + x.id, { method: 'DELETE' }); d.close(); await load(); }, e.target);
+      if (confirm(tr(`Удалить «${x.name}»?`))) attempt(async () => { await api('/manager/dishes/' + x.id, { method: 'DELETE' }); d.close(); await load(); }, e.target);
     });
   }
   await load();
@@ -140,7 +140,7 @@ async function profile(box) {
     onSubmit($('#post', box), async body => { await api('/manager/posts', { method: 'POST', body }); toast('Фото опубликовано'); await load(); });
     $('#noqr', box)?.addEventListener('click', () => attempt(async () => { await api('/manager/venue', { method: 'PUT', body: { paymentQr: '' } }); await load(); }));
     $$('[data-del]', box).forEach(b => b.addEventListener('click', () => {
-      if (confirm('Удалить фото из ленты?')) attempt(async () => { await api('/manager/posts/' + b.dataset.del, { method: 'DELETE' }); await load(); });
+      if (confirm(tr('Удалить фото из ленты?'))) attempt(async () => { await api('/manager/posts/' + b.dataset.del, { method: 'DELETE' }); await load(); });
     }));
   };
   await load();
@@ -178,7 +178,7 @@ async function staff(box, venue, terminalLogin) {
       ${w ? h`<button type="button" class="btn block danger" id="del">Убрать из персонала</button>` : ''}</form>`);
     onSubmit($('form', d), async body => { await api('/manager/waiters' + (w ? '/' + w.id : ''), { method: w ? 'PUT' : 'POST', body }); d.close(); toast('Сохранено'); await load(); });
     $('#del', d)?.addEventListener('click', e => {
-      if (confirm(`Убрать ${w.name}?`)) attempt(async () => { await api('/manager/waiters/' + w.id, { method: 'DELETE' }); d.close(); await load(); }, e.target);
+      if (confirm(tr(`Убрать ${w.name}?`))) attempt(async () => { await api('/manager/waiters/' + w.id, { method: 'DELETE' }); d.close(); await load(); }, e.target);
     });
   }
   await load();
@@ -217,7 +217,7 @@ async function finance(box, venue) {
       ${data.txs.length ? '' : h`<p class="empty">Операций за период нет. Взносы и закрытые счета попадают сюда сами.</p>`}`);
     $$('[data-days]', box).forEach(b => b.addEventListener('click', () => { days = Number(b.dataset.days); attempt(load); }));
     $$('[data-del]', box).forEach(b => b.addEventListener('click', () => {
-      if (confirm('Удалить запись?')) attempt(async () => { await api('/manager/txs/' + b.dataset.del, { method: 'DELETE' }); await load(); }, b);
+      if (confirm(tr('Удалить запись?'))) attempt(async () => { await api('/manager/txs/' + b.dataset.del, { method: 'DELETE' }); await load(); }, b);
     }));
     $('#add', box).addEventListener('click', add);
     $('#csv', box).addEventListener('click', () => {

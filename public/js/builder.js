@@ -1,31 +1,21 @@
 // Конструктор зала: 1) чертёж, 2) точки брони, 3) публикация
-import { $, $$, h, render, api, toast, attempt, money, seats } from './core.js';
-import { planBody, NAMES } from './plan.js';
+import { $, $$, h, render, api, toast, attempt, money, seats, tr } from './core.js';
+import { planBody, icon } from './plan.js';
+import { ELEMENTS, GROUPS, MATERIALS, COLORS, FLOOR_MATERIALS, BOOKABLE } from './materials.js';
 
 const GRID = 5;
 const snap = v => Math.round(v / GRID) * GRID;
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-// Инструменты. draw: можно протянуть мышью нужный размер
+// Инструменты: все элементы каталога плюс выбор и готовые наборы
 const TOOLS = {
   select: { name: 'Выбор' },
-  wall: { name: 'Стена', w: 200, h: 14, draw: 'line' },
-  door: { name: 'Дверь', w: 90, h: 30 },
-  window: { name: 'Окно', w: 140, h: 14 },
-  room: { name: 'Комната', w: 260, h: 220, draw: 'box' },
-  table: { name: 'Стол', w: 90, h: 90 },
-  round: { name: 'Круглый стол', w: 100, h: 100 },
-  chair: { name: 'Стул', w: 34, h: 34 },
-  armchair: { name: 'Кресло', w: 55, h: 55 },
-  sofa: { name: 'Диван', w: 170, h: 55 },
   set4: { name: 'Стол + 4 стула', set: true },
   setSofa: { name: 'Стол + 2 дивана', set: true },
-  bar: { name: 'Барная стойка', w: 220, h: 60, draw: 'box' },
-  stairs: { name: 'Лестница', w: 110, h: 90 },
-  plant: { name: 'Растение', w: 50, h: 50 },
-  wc: { name: 'Санузел', w: 60, h: 60 },
-  text: { name: 'Надпись', w: 120, h: 32 }
+  ...ELEMENTS
 };
+const PALETTE = Object.entries(GROUPS).map(([g, name]) => [name, [
+  ...(g === 'seat' ? ['set4', 'setSofa'] : []), ...Object.keys(ELEMENTS).filter(k => ELEMENTS[k].group === g)]]);
 
 function makeSet(tool, x, y) {
   const el = (type, dx, dy, w, hh, rot = 0) => ({ id: newId(), type, x: snap(x + dx), y: snap(y + dy), w, h: hh, rot, label: '' });
@@ -102,14 +92,18 @@ export async function builder(el, venueId) {
     svg.classList.toggle('drawing', stage === 1 && tool !== 'select');
     render(svg, h`
       <defs><pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" class="gridline"/></pattern></defs>
-      <rect class="sheet" x="0" y="0" width="${f.w}" height="${f.h}"/><rect fill="url(#grid)" x="0" y="0" width="${f.w}" height="${f.h}"/>
       ${planBody(f, states)}
+      <rect class="gridfill" fill="url(#grid)" x="0" y="0" width="${f.w}" height="${f.h}"/>
       ${stage === 1 && e ? handles(e) : ''}`);
   }
 
   function drawProps() {
     const box = $('.props', el), f = floor(), e = sel();
     const field = (label, key, value, type = 'number') => h`<label>${label}<input type="${type}" data-key="${key}" value="${value}" maxlength="30"></label>`;
+    const look = (materials, current, color, title) => h`
+      ${materials ? h`<div class="look"><b>${title}: <span>${MATERIALS[current]}</span></b><div class="swatches">${materials.map(m => h`<button type="button" data-mat="${m}" class="${m === current ? 'on' : ''}" title="${MATERIALS[m]}" aria-label="${MATERIALS[m]}" style="background-image:url(/textures/${m}.jpg)"></button>`)}</div></div>` : ''}
+      <div class="look"><b>Цвет</b><div class="swatches colors">${COLORS.map(c => h`<button type="button" data-color="${c}" class="${(color || '') === c ? 'on' : ''} ${c ? '' : 'none'}" title="${c || 'Без цвета'}" aria-label="${c || 'Без цвета'}" style="background-color:${c || '#fff'}"></button>`)}
+        <label class="custom" title="Свой цвет"><input type="color" data-custom value="${color || '#888888'}" aria-label="Свой цвет">+</label></div></div>`;
     if (stage === 3) {
       const points = floors.flatMap(x => x.elements.filter(p => p.bookable));
       render(box, h`<h3>Публикация</h3>
@@ -138,7 +132,9 @@ export async function builder(el, venueId) {
         <ul class="points-list">${points.map(p => h`<li><button type="button" data-point="${p.id}" data-on="${p.floor.id}" class="${p.id === selected ? 'on' : ''}">${p.label}<small>${p.type === 'room' ? 'комната' : seats(p.seats)}, ${p.floor.name}${p.deposit != null ? ', ' + money(p.deposit) : ''}</small></button></li>`)}</ul>`);
     } else if (e) {
       render(box, h`<h3>${NAMES[e.type]}</h3><div class="form">
-        ${['room', 'text', 'bar', 'stairs', 'table', 'round'].includes(e.type) ? field('Название', 'label', e.label, 'text') : ''}
+        ${['room', 'text', 'bar', 'stairs', 'table', 'round', 'stage', 'cashier', 'kitchen'].includes(e.type) ? field('Название', 'label', e.label, 'text') : ''}
+        ${look(ELEMENTS[e.type].materials, e.material || ELEMENTS[e.type].materials?.[0], e.color, e.type === 'room' ? 'Пол комнаты' : 'Материал')}
+        ${ELEMENTS[e.type].materials || ELEMENTS[e.type].color ? h`<button type="button" class="btn small alt" id="same">Применить ко всем таким</button>` : ''}
         <div class="grid2">${field('Ширина', 'w', e.w)}${field('Длина', 'h', e.h)}${field('X', 'x', e.x)}${field('Y', 'y', e.y)}</div>
         ${field('Поворот, градусы', 'rot', e.rot || 0)}
         <div class="actions"><button type="button" class="btn small alt" id="rotate">Повернуть (R)</button><button type="button" class="btn small alt" id="dup">Копия</button><button type="button" class="btn small danger" id="remove">Удалить</button></div></div>`);
@@ -146,9 +142,19 @@ export async function builder(el, venueId) {
       render(box, h`<h3>Этаж</h3><div class="form">
         ${field('Название этажа', 'fname', f.name, 'text')}
         <div class="grid2">${field('Ширина', 'fw', f.w)}${field('Длина', 'fh', f.h)}</div>
+        ${look(FLOOR_MATERIALS, f.material || 'oak', f.color, 'Пол')}
         ${floors.length > 1 ? h`<button type="button" class="btn small danger" id="delfloor">Удалить этаж</button>` : ''}</div>
         <p class="mute">Выберите инструмент и нажмите на чертёж. Стену, комнату и стойку можно протянуть мышью. Тяните за квадратики, чтобы изменить размер.</p>`);
     }
+    const target = () => sel() || floor();
+    $$('[data-mat]', box).forEach(b => b.addEventListener('click', () => change(() => { const t = target(); t.material = b.dataset.mat; t.color = ''; })));
+    $$('[data-color]', box).forEach(b => b.addEventListener('click', () => change(() => { target().color = b.dataset.color; })));
+    $('[data-custom]', box)?.addEventListener('change', ev => change(() => { target().color = ev.target.value; }));
+    $('#same', box)?.addEventListener('click', () => change(() => {
+      floor().elements.filter(x => x.type === e.type).forEach(x => {
+        for (const k of ['material', 'color']) if (e[k] === undefined) delete x[k]; else x[k] = e[k];
+      });
+    }));
     $$('[data-key]', box).forEach(i => i.addEventListener('change', () => change(() => {
       const k = i.dataset.key, v = i.value, n = Math.round(Number(v));
       const clamp = (min, max) => Math.min(max, Math.max(min, n || min));
@@ -168,7 +174,7 @@ export async function builder(el, venueId) {
     $('#unmark', box)?.addEventListener('click', () => change(() => { delete e.bookable; delete e.seats; delete e.deposit; }));
     $('#count', box)?.addEventListener('click', () => change(() => { e.seats = countSeats(e) || e.seats; }));
     $('#delfloor', box)?.addEventListener('click', () => {
-      if (confirm(`Удалить «${f.name}» со всем, что на нём?`)) change(() => { floors.splice(floors.indexOf(f), 1); floorId = floors[0].id; view = null; });
+      if (confirm(tr(`Удалить «${f.name}» со всем, что на нём?`))) change(() => { floors.splice(floors.indexOf(f), 1); floorId = floors[0].id; view = null; });
     });
     $$('[data-point]', box).forEach(b => b.addEventListener('click', () => { floorId = b.dataset.on; selected = b.dataset.point; view = null; draw(); }));
   }
@@ -195,8 +201,12 @@ export async function builder(el, venueId) {
     }));
     const tools = $('.tools', el);
     tools.hidden = stage !== 1;
-    render(tools, h`${Object.entries(TOOLS).map(([k, t]) => h`<button type="button" data-tool="${k}" class="${k === tool ? 'on' : ''}">${t.name}</button>`)}`);
-    $$('[data-tool]', tools).forEach(b => b.addEventListener('click', () => { tool = b.dataset.tool; if (tool !== 'select') selected = null; draw(); }));
+    if (!tools.firstChild) {
+      render(tools, h`<button type="button" data-tool="select" class="wide">Выбор и перемещение</button>
+        ${PALETTE.map(([name, keys]) => h`<h4>${name}</h4>${keys.map(k => h`<button type="button" data-tool="${k}">${icon(k === 'set4' ? 'table' : k === 'setSofa' ? 'sofa' : k)}<span>${TOOLS[k].name}</span></button>`)}`)}`);
+      $$('[data-tool]', tools).forEach(b => b.addEventListener('click', () => { tool = b.dataset.tool; if (tool !== 'select') selected = null; draw(); }));
+    }
+    $$('[data-tool]', tools).forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
     drawCanvas();
     drawProps();
   }
@@ -231,7 +241,7 @@ export async function builder(el, venueId) {
     } else if (hit && ev.button === 0) {
       const e = floor().elements.find(x => x.id === hit.dataset.id);
       if (stage === 2) {
-        if (!['table', 'round', 'room'].includes(e.type)) return toast('Бронировать можно столы и комнаты', 'err');
+        if (!BOOKABLE.includes(e.type)) return toast('Бронировать можно столы и комнаты', 'err');
         selected = e.id;
         if (!e.bookable) change(() => {
           const n = floors.flatMap(f => f.elements).filter(x => x.bookable).length + 1;
@@ -262,9 +272,9 @@ export async function builder(el, venueId) {
       const dx = p.x - drag.origin.x, dy = p.y - drag.origin.y;
       if (drag.draw && Math.hypot(dx, dy) > 15) {
         if (drag.draw === 'line') { // стена идёт строго по горизонтали или вертикали
-          const flat = Math.abs(dx) >= Math.abs(dy), len = Math.max(14, snap(Math.abs(flat ? dx : dy)));
-          e.w = flat ? len : 14; e.h = flat ? 14 : len;
-          e.x = snap(flat ? Math.min(drag.origin.x, p.x) : drag.origin.x - 7); e.y = snap(flat ? drag.origin.y - 7 : Math.min(drag.origin.y, p.y));
+          const flat = Math.abs(dx) >= Math.abs(dy), t = ELEMENTS[e.type].h, len = Math.max(t, snap(Math.abs(flat ? dx : dy)));
+          e.w = flat ? len : t; e.h = flat ? t : len;
+          e.x = snap(flat ? Math.min(drag.origin.x, p.x) : drag.origin.x - t / 2); e.y = snap(flat ? drag.origin.y - t / 2 : Math.min(drag.origin.y, p.y));
         } else {
           e.x = snap(Math.min(drag.origin.x, p.x)); e.y = snap(Math.min(drag.origin.y, p.y));
           e.w = Math.max(30, snap(Math.abs(dx))); e.h = Math.max(30, snap(Math.abs(dy)));
@@ -289,7 +299,7 @@ export async function builder(el, venueId) {
     if (!drag) return;
     const d = drag; drag = null;
     if (d.mode !== 'pan' && snapshot() !== d.before) remember(d.before);
-    if (d.mode === 'create' && tool !== 'wall') tool = 'select';
+    if (d.mode === 'create' && !['wall', 'partition', 'chair', 'tree'].includes(tool)) tool = 'select';
     draw();
   };
   svg.addEventListener('pointerup', finish);
@@ -305,7 +315,7 @@ export async function builder(el, venueId) {
   $('#save', el).addEventListener('click', ev => attempt(async () => { await save(); toast('План сохранён'); }, ev.target));
   $('#undo', el).addEventListener('click', () => restore(history, future));
   $('#redo', el).addEventListener('click', () => restore(future, history));
-  $('#back', el).addEventListener('click', ev => { if (dirty && !confirm('Есть несохранённые изменения. Выйти?')) ev.preventDefault(); });
+  $('#back', el).addEventListener('click', ev => { if (dirty && !confirm(tr('Есть несохранённые изменения. Выйти?'))) ev.preventDefault(); });
   $$('[data-stage]', el).forEach(b => b.addEventListener('click', () => { stage = Number(b.dataset.stage); tool = 'select'; selected = null; draw(); }));
 
   const keys = ev => {

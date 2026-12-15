@@ -1,5 +1,5 @@
 // Моноблок: общий экран зала, вход официанта по PIN
-import { $, $$, h, render, api, modal, toast, attempt, money, time, live, logout } from './core.js';
+import { $, $$, h, render, api, modal, toast, attempt, money, time, live, logout, tr } from './core.js';
 import { planView, floorTabs, legend, onPointClick } from './plan.js';
 import { dishDetails } from './client.js';
 
@@ -32,8 +32,8 @@ export async function terminal(el) {
     $$('[data-view]', el).forEach(b => b.addEventListener('click', () => { view = b.dataset.view; orderId = null; draw(); }));
     $('#lock', el)?.addEventListener('click', lock);
     $('#signin', el)?.addEventListener('click', pinPad);
-    $('#exit', el)?.addEventListener('click', () => { if (confirm('Выйти из аккаунта моноблока? Понадобится пароль заведения')) logout(); });
-    $('#end', el)?.addEventListener('click', e => { if (confirm('Закончить смену?')) act(async () => { await w('/terminal/end-shift'); toast('Смена закончена'); lock(); }, e.target); });
+    $('#exit', el)?.addEventListener('click', () => { if (confirm(tr('Выйти из аккаунта моноблока? Понадобится пароль заведения'))) logout(); });
+    $('#end', el)?.addEventListener('click', e => { if (confirm(tr('Закончить смену?'))) act(async () => { await w('/terminal/end-shift'); toast('Смена закончена'); lock(); }, e.target); });
     const box = $('#screen', el);
     if (view === 'menu') drawMenu(box); else if (orderId) drawOrder(box); else drawHall(box);
   }
@@ -105,7 +105,7 @@ export async function terminal(el) {
     $$('[data-add]', box).forEach(b => b.addEventListener('click', () => item(b.dataset.add, 1, b)));
     $$('[data-less]', box).forEach(b => b.addEventListener('click', () => item(b.dataset.less, -1, b)));
     $$('[data-close-pay]', box).forEach(b => b.addEventListener('click', () => {
-      if (confirm(`Закрыть счёт на ${money(o.total)}?`)) act(async () => { await w(`/terminal/orders/${o.id}/close`, { payMethod: b.dataset.closePay }); orderId = null; toast('Счёт закрыт'); }, b);
+      if (confirm(tr(`Закрыть счёт на ${money(o.total)}?`))) act(async () => { await w(`/terminal/orders/${o.id}/close`, { payMethod: b.dataset.closePay }); orderId = null; toast('Счёт закрыт'); }, b);
     }));
   }
 

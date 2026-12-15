@@ -1,36 +1,105 @@
-import { $, $$, h, render, api, session, money, img, today, dateTime, badge, modal, toast, attempt, onSubmit, live, plural } from './core.js';
+import { $, $$, h, render, api, session, money, img, today, dateTime, badge, modal, toast, attempt, onSubmit, live, plural, tr } from './core.js';
 import { planView, floorTabs, legend, onPointClick } from './plan.js';
 
 const avatar = (v, cls = '') => v.avatar
   ? h`<img class="avatar ${cls}" src="${img(v.avatar)}" alt="">`
   : h`<span class="avatar ${cls}" aria-hidden="true">${v.name.slice(0, 1)}</span>`;
-const cover = v => v.cover ? h`<div class="cover" style="background-image:url('${img(v.cover)}')"></div>` : h`<div class="cover ornament"></div>`;
+const cover = v => v.cover ? h`<div class="cover" style="background-image:url('${img(v.cover)}')"></div>` : h`<div class="cover plain"></div>`;
 
-export async function home(el) {
-  const { venues } = await api('/venues');
-  const first = venues.find(v => v.tables);
-  const sample = first ? (await api('/venues/' + first.id)).venue : null;
+const STEPS_BUSINESS = [
+  ['Оставьте заявку или позвоните', 'Напишите название заведения и номер. Мы перезвоним и договоримся о встрече.'],
+  ['Оператор приезжает к вам', 'Осматривает зал, считает столы и комнаты, фиксирует, где что стоит.'],
+  ['Рисуем ваш зал в платформе', 'Стены, окна, мебель, материалы и цвета: гости увидят зал таким, какой он есть.'],
+  ['Заполняете меню и команду', 'Получаете доступ: фото и цены блюд, стоп-лист, официанты с PIN-кодами, учёт денег.'],
+  ['Принимаете брони', 'Публикуем заведение. Гости выбирают столик, вносят взнос, а вы видите всё в панели.']
+];
+
+export async function home(el, section) {
+  const [{ venues }, config] = await Promise.all([api('/venues'), api('/config')]);
+  const first = [...venues].reverse().find(v => v.demo && v.tables) && (venues.find(v => v.name === 'Ала-Тоо') || venues.find(v => v.tables));
+  const sample = first || venues.find(v => v.tables) ? (await api('/venues/' + (first || venues.find(v => v.tables)).id)).venue : null;
+  const kinds = [...new Set(venues.map(v => v.kind))];
   render(el, h`
     <section class="hero">
-      <div>
-        <h1>Выберите не кафе, а свой столик</h1>
-        <p>Посмотрите зал на плане, найдите место у окна или отдельную комнату и забронируйте на удобное время. Меню и стоп-лист видны заранее.</p>
-        <input type="search" id="q" placeholder="Название, кухня или улица" aria-label="Поиск заведения">
+      <div class="hero-text">
+        <h1>Ваш любимый столик ждёт именно вас</h1>
+        <p>Дасторкон — это онлайн-бронь столиков и отдельных комнат в кафе и ресторанах. Вы видите настоящий план зала, выбираете место, заранее смотрите меню и стоп-лист.</p>
+        <div class="hero-actions">
+          <button type="button" class="btn big" data-go="places">Выбрать заведение</button>
+          <button type="button" class="btn big alt" data-go="business">Подключить свой бизнес</button>
+        </div>
       </div>
-      ${sample ? h`<a class="hero-plan" href="#/v/${sample.id}/book">${planView(sample.floors[0])}<span>Зал «${sample.name}». Нажмите, чтобы выбрать место</span></a>` : ''}
+      ${sample ? h`<div class="stage3d">
+        <a class="tilt" href="#/v/${sample.id}/book" aria-label="Открыть план зала">${planView(sample.floors[0])}</a>
+        <div class="float one"><i></i><div><b>Бронь подтверждена</b><small>Сегодня, 19:00</small></div></div>
+        <div class="float two"><i class="warm"></i><div><b>Меню открыто</b><small>Стоп-лист виден сразу</small></div></div>
+      </div>` : ''}
     </section>
-    <section id="list" class="venues"></section>`);
-  const list = q => render($('#list', el), (() => {
-    const found = venues.filter(v => `${v.name} ${v.kind} ${v.address} ${v.about}`.toLowerCase().includes(q.toLowerCase()));
-    if (!found.length) return h`<div class="empty"><h2>${venues.length ? 'Ничего не нашлось' : 'Заведения скоро появятся'}</h2><p>${venues.length ? 'Попробуйте другое слово.' : 'Администратор подключает первые кафе и рестораны.'}</p></div>`;
-    return found.map(v => h`<a class="venue" href="#/v/${v.id}">
-      ${cover(v)}
-      <div class="venue-info">${avatar(v)}<div><h3>${v.name}</h3><p>${v.kind}</p><p class="mute">${v.address}</p></div></div>
-      <p class="venue-meta"><b>${v.tables}</b> ${plural(v.tables, 'стол', 'стола', 'столов')} <b>${v.rooms}</b> ${plural(v.rooms, 'комната', 'комнаты', 'комнат')} <span>${v.open} – ${v.close}</span></p>
-    </a>`);
-  })());
-  list('');
-  $('#q', el).addEventListener('input', e => list(e.target.value));
+
+    <section class="how reveal">
+      <h2>Как это работает</h2>
+      <ol>
+        <li><span>1</span><h3>Откройте план зала</h3><p>Свободные столы и комнаты видны прямо на схеме: у окна, у камина или на террасе.</p></li>
+        <li><span>2</span><h3>Выберите блюда и время</h3><p>Меню с фото, составом и ценами. Того, что закончилось, заказать не получится.</p></li>
+        <li><span>3</span><h3>Внесите взнос и приходите</h3><p>Онлайн платите только взнос за бронь. За блюда рассчитываетесь в заведении.</p></li>
+      </ol>
+    </section>
+
+    <section class="places" id="places">
+      <div class="section-head"><h2>Заведения</h2><input type="search" id="q" placeholder="Название, кухня или улица" aria-label="Поиск заведения"></div>
+      <div class="chips" role="group" aria-label="Тип заведения"><button type="button" data-kind="" class="on">Все</button>${kinds.map(k => h`<button type="button" data-kind="${k}">${k}</button>`)}</div>
+      <div id="list" class="venues"></div>
+    </section>
+
+    <section class="business" id="business">
+      <div class="biz-intro reveal">
+        <h2>Владельцам кафе и ресторанов: больше гостей без лишних звонков</h2>
+        <p>Гости сами выбирают место и заранее видят меню. У вас меньше путаницы с бронями, взнос снижает число неявок, а выручка и смены собраны в одной панели.</p>
+      </div>
+      <ol class="timeline">${STEPS_BUSINESS.map(([t, d], i) => h`<li class="reveal"><span>${i + 1}</span><div><h3>${t}</h3><p>${d}</p></div></li>`)}</ol>
+      <div class="lead reveal">
+        <h3>Заявка на подключение</h3>
+        <form class="form" id="lead">
+          <div class="grid2"><label>Ваше имя<input name="name" required maxlength="60" autocomplete="name"></label>
+          <label>Название заведения<input name="business" required maxlength="80"></label></div>
+          <label>Телефон<input name="phone" type="tel" required placeholder="+996 700 123 456" autocomplete="tel"></label>
+          <label>Комментарий<textarea name="comment" rows="2" maxlength="300" placeholder="Район, сколько столов, удобное время для звонка"></textarea></label>
+          <button class="btn big">Отправить заявку</button>
+        </form>
+        ${config.contactPhone || config.whatsapp ? h`<div class="actions contact">
+          ${config.contactPhone ? h`<a class="btn alt" href="tel:${config.contactPhone.replace(/[^\d+]/g, '')}">Позвонить: ${config.contactPhone}</a>` : ''}
+          ${config.whatsapp ? h`<a class="btn alt" href="https://wa.me/${config.whatsapp}" target="_blank" rel="noopener">Написать в WhatsApp</a>` : ''}</div>` : ''}
+      </div>
+    </section>
+    <footer class="foot"><b>Дасторкон</b><p>Бронь столиков и комнат в заведениях Кыргызстана.</p></footer>`);
+
+  let kind = '', q = '';
+  const list = () => {
+    const found = venues.filter(v => (!kind || v.kind === kind) && `${v.name} ${v.kind} ${v.address} ${v.about}`.toLowerCase().includes(q));
+    render($('#list', el), found.length ? h`${found.map(v => h`<a class="venue" href="#/v/${v.id}">
+      <div class="shot">${cover(v)}${v.demo ? h`<span class="demo">Демо</span>` : ''}</div>
+      <div class="venue-info"><h3>${v.name}</h3><p>${v.kind}</p><p class="mute">${v.address}</p>
+      <p class="venue-meta"><span><b>${v.tables}</b> ${plural(v.tables, 'стол', 'стола', 'столов')}</span><span><b>${v.rooms}</b> ${plural(v.rooms, 'комната', 'комнаты', 'комнат')}</span><span class="hours">${v.open} – ${v.close}</span></p></div>
+    </a>`)}` : h`<div class="empty"><h3>${venues.length ? 'Ничего не нашлось' : 'Заведения скоро появятся'}</h3></div>`);
+  };
+  list();
+  $('#q', el).addEventListener('input', e => { q = e.target.value.toLowerCase(); list(); });
+  $$('[data-kind]', el).forEach(b => b.addEventListener('click', () => { kind = b.dataset.kind; $$('[data-kind]', el).forEach(x => x.classList.toggle('on', x === b)); list(); }));
+  const go = id => $('#' + id, el)?.scrollIntoView({ behavior: 'smooth' });
+  $$('[data-go]', el).forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+  onSubmit($('#lead', el), async body => { await api('/leads', { method: 'POST', body }); $('#lead', el).reset(); toast('Заявка отправлена. Мы вам перезвоним'); });
+
+  const seen = new IntersectionObserver(items => items.forEach(i => { if (i.isIntersecting) { i.target.classList.add('in'); seen.unobserve(i.target); } }), { threshold: .15 });
+  $$('.reveal', el).forEach(x => seen.observe(x));
+  // на обложке столы по очереди «выбираются», как это делает гость
+  let timer;
+  const spots = $$('.tilt .point-el', el);
+  if (spots.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let i = 0;
+    timer = setInterval(() => { spots.forEach(x => x.classList.replace('picked', 'free')); spots[i++ % spots.length].classList.replace('free', 'picked'); }, 1500);
+  }
+  if (section) setTimeout(() => go(section), 60);
+  return () => { clearInterval(timer); seen.disconnect(); };
 }
 
 export async function profile(el, id) {
@@ -220,6 +289,7 @@ export async function book(el, id) {
       ${bar(!session.user ? 'Войти и забронировать' : deposit ? 'Согласен, к оплате' : 'Забронировать', session.user && session.user.role !== 'client')}`);
     wire(async button => {
       if (!session.user) { session.next = location.hash; location.hash = '#/login/register'; return; }
+      if (!session.user.complete) { session.next = location.hash; location.hash = '#/welcome'; return; }
       await attempt(async () => {
         const { booking } = await api(`/venues/${id}/bookings`, { method: 'POST', body: { pointId: d.point, date: d.date, time: d.time, guests: d.guests, comment: d.comment, items: items().map(i => ({ dishId: i.dishId, qty: i.qty })) } });
         drafts.delete(id);
@@ -272,30 +342,69 @@ export async function bookings(el) {
     </div>`);
     $$('[data-pay]', el).forEach(x => x.addEventListener('click', () => payDialog(data.bookings.find(b => b.id === x.dataset.pay), data.paymentsDemo, () => attempt(load))));
     $$('[data-cancel]', el).forEach(x => x.addEventListener('click', () => {
-      if (confirm('Отменить бронь? Возврат взноса уточняйте в заведении.')) attempt(async () => { await api(`/bookings/${x.dataset.cancel}/cancel`, { method: 'POST' }); toast('Бронь отменена'); await load(); }, x);
+      if (confirm(tr('Отменить бронь? Возврат взноса уточняйте в заведении.'))) attempt(async () => { await api(`/bookings/${x.dataset.cancel}/cancel`, { method: 'POST' }); toast('Бронь отменена'); await load(); }, x);
     }));
   };
   await load();
 }
 
+let googleScript;
+const loadGoogle = () => googleScript ||= new Promise((ok, no) => {
+  const tag = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true, onload: ok });
+  tag.onerror = () => { googleScript = null; no(new Error('Не удалось загрузить вход через Google')); };
+  document.head.append(tag);
+});
+
+function enter(res) {
+  session.token = res.token; session.user = res.user;
+  const staff = { admin: '#/admin', manager: '#/manager', terminal: '#/terminal' }[res.user.role];
+  if (staff) { session.next = null; location.hash = staff; }
+  else if (!res.user.complete) location.hash = '#/welcome';
+  else { const next = session.next; session.next = null; location.hash = next || '#/'; }
+}
+
 export async function login(el, mode) {
+  if (session.user) { location.hash = session.user.complete ? '#/' : '#/welcome'; return; }
   const reg = mode === 'register';
-  render(el, h`<div class="auth card">
+  const { googleClientId } = await api('/config');
+  render(el, h`<div class="auth">
     <h1>${reg ? 'Создать аккаунт' : 'Войти'}</h1>
+    <p class="mute">${reg ? 'Чтобы бронировать столики и видеть свои брони.' : 'Гости, заведения и администратор входят здесь.'}</p>
+    <div id="google">${googleClientId ? '' : h`<button type="button" class="btn alt block" disabled>Вход через Google скоро появится</button>`}</div>
+    <p class="or"><span>или</span></p>
     <form class="form">
-      ${reg ? h`<label>Имя<input name="name" required autocomplete="name"></label>
-        <label>Телефон<input name="phone" type="tel" required placeholder="+996 700 123 456" autocomplete="tel"></label>`
-        : h`<label>Телефон или логин<input name="login" required autocomplete="username"></label>`}
+      <label>${reg ? 'Телефон или email' : 'Телефон, email или логин'}<input name="login" required autocomplete="username"></label>
       <label>Пароль<input name="password" type="password" required minlength="6" autocomplete="${reg ? 'new-password' : 'current-password'}"></label>
-      <button class="btn block">${reg ? 'Создать аккаунт' : 'Войти'}</button>
+      <button class="btn big block">${reg ? 'Зарегистрироваться' : 'Войти'}</button>
     </form>
-    <p>${reg ? h`Уже есть аккаунт? <a href="#/login">Войти</a>` : h`Впервые здесь? <a href="#/login/register">Создать аккаунт</a>`}</p>
+    <p class="switch-mode">${reg ? h`Уже есть аккаунт? <a href="#/login">Войти</a>` : h`Впервые здесь? <a href="#/login/register">Создать аккаунт</a>`}</p>
   </div>`);
-  onSubmit($('form', el), async data => {
-    const res = await api(reg ? '/auth/register' : '/auth/login', { method: 'POST', body: data });
-    session.token = res.token; session.user = res.user;
-    const home = { admin: '#/admin', manager: '#/manager', terminal: '#/terminal' }[res.user.role];
+  onSubmit($('form', el), async body => enter(await api(reg ? '/auth/register' : '/auth/login', { method: 'POST', body })));
+  if (googleClientId) attempt(async () => {
+    await loadGoogle();
+    window.google.accounts.id.initialize({ client_id: googleClientId, callback: r => attempt(async () => enter(await api('/auth/google', { method: 'POST', body: { credential: r.credential } }))) });
+    const box = $('#google', el);
+    window.google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: Math.min(360, box.clientWidth), locale: document.documentElement.lang });
+  });
+}
+
+// анкета после регистрации: имя, фамилия и телефон для связи
+export async function welcome(el) {
+  if (!session.user) { location.hash = '#/login'; return; }
+  const { user, suggest } = await api('/auth/me');
+  render(el, h`<div class="auth">
+    <h1>Расскажите о себе</h1>
+    <p class="mute">Заведению нужно знать, кто придёт и по какому номеру позвонить.</p>
+    <form class="form">
+      <label>Имя<input name="firstName" required maxlength="40" value="${user.firstName || suggest?.firstName}" autocomplete="given-name"></label>
+      <label>Фамилия<input name="lastName" required maxlength="40" value="${user.lastName || suggest?.lastName}" autocomplete="family-name"></label>
+      <label>Номер телефона для связи<input name="phone" type="tel" required placeholder="+996 700 123 456" value="${user.phone}" autocomplete="tel"></label>
+      <button class="btn big block">Сохранить и продолжить</button>
+    </form>
+  </div>`);
+  onSubmit($('form', el), async body => {
+    session.user = (await api('/auth/profile', { method: 'PUT', body })).user;
     const next = session.next; session.next = null;
-    location.hash = home || next || '#/';
+    location.hash = next || '#/';
   });
 }
