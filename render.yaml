@@ -7,11 +7,13 @@ services:
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
-     - key: postgresql://neondb_owner:npg_DZu0yEIj4gLV@ep-shiny-block-bh32hqh9-pooler.c-10.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+      - key: DATABASE_URL
         sync: false
-      - key: abdusamat
-        value: admin
-      - key: abduabdu2008
+      - key: ADMIN_LOGIN
+        value: abduabdu2008
+      - key: ADMIN_PASSWORD
+        value: abduabdu2008
+      - key: GOOGLE_CLIENT_ID
         sync: false
       - key: SEED_DEMO
         value: "true"

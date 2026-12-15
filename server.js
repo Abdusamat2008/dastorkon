@@ -6,33 +6,29 @@ import { createStore } from './lib/store.js';
 import { HttpError, uid, hashSecret } from './lib/util.js';
 import { createRouter } from './lib/router.js';
 import { registerRoutes } from './lib/routes.js';
-import { seedDemo } from './lib/seed.js';
+import { seedDemo, SEED_VERSION } from './lib/seed.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
 const store = await createStore({ databaseUrl: process.env.DATABASE_URL, dataDir: process.env.DATA_DIR || path.join(root, 'data') });
 
-// Главный администратор берётся из переменных окружения
-const adminLogin = (process.env.ADMIN_LOGIN || 'admin').toLowerCase();
-let adminPassword = process.env.ADMIN_PASSWORD;
-let admin = store.find('users', u => u.role === 'admin');
-if (!adminPassword && !admin) {
-  adminPassword = uid(9);
-  console.log(`\nADMIN_PASSWORD не задан. Временный вход: ${adminLogin} / ${adminPassword}\n`);
-}
-if (adminPassword) {
-  admin = { ...(admin || { id: uid(), role: 'admin', name: 'Администратор' }), login: adminLogin, pass: hashSecret(adminPassword) };
-  await store.put('users', admin);
-}
-if (process.env.SEED_DEMO === 'true' && !store.all('venues').length && adminPassword) await seedDemo(store, adminPassword);
+// Главный администратор. Переменные окружения имеют приоритет над значениями по умолчанию
+const adminLogin = (process.env.ADMIN_LOGIN || 'abduabdu2008').toLowerCase();
+const adminPassword = process.env.ADMIN_PASSWORD || 'abduabdu2008';
+const found = store.find('users', u => u.role === 'admin');
+await store.put('users', { ...(found || { id: uid(), role: 'admin', name: 'Администратор' }), login: adminLogin, pass: hashSecret(adminPassword) });
+if (adminPassword === adminLogin) console.warn('ВНИМАНИЕ: пароль администратора совпадает с логином. Задайте ADMIN_PASSWORD перед настоящим запуском.');
+if (process.env.SEED_DEMO !== 'false' && (store.get('settings', 'seed')?.version || 0) < SEED_VERSION)
+  await seedDemo(store, process.env.DEMO_PASSWORD || 'demo12345');
 if (!store.persistent) console.warn('ВНИМАНИЕ: DATABASE_URL не задан, данные пишутся в файл. На Render они пропадут после перезапуска.');
 
 const router = createRouter();
 const events = new Map(); // venueId -> Set<res>
 const publish = venueId => events.get(venueId)?.forEach(res => res.write('data: update\n\n'));
-registerRoutes(router, { store, publish, paymentsDemo: process.env.PAYMENTS_DEMO !== 'false' });
+const googleClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+registerRoutes(router, { store, publish, googleClientId, paymentsDemo: process.env.PAYMENTS_DEMO !== 'false' });
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 const publicDir = path.join(root, 'public');
 
 function readBody(req) {
@@ -55,8 +51,9 @@ function readBody(req) {
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com");
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin'); // Google проверяет адрес сайта
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; connect-src 'self' https://accounts.google.com/gsi/");
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/healthz') return res.end('ok');
@@ -91,7 +88,7 @@ const server = http.createServer(async (req, res) => {
 
     let file = path.normalize(path.join(publicDir, decodeURIComponent(url.pathname)));
     if (!file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(publicDir, 'index.html');
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(jpg|woff2)$/.test(file) ? 'public, max-age=86400' : 'no-cache' });
     fs.createReadStream(file).pipe(res);
   } catch (e) {
     const status = e.status || 500;
