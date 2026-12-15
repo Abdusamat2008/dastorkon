@@ -71,7 +71,7 @@ export async function home(el, section) {
           ${config.whatsapp ? h`<a class="btn alt" href="https://wa.me/${config.whatsapp}" target="_blank" rel="noopener">Написать в WhatsApp</a>` : ''}</div>` : ''}
       </div>
     </section>
-    <footer class="foot"><b>Дасторкон</b><p>Бронь столиков и комнат в заведениях Кыргызстана.</p></footer>`);
+    <footer class="foot"><b>Дасторкон</b><p>Бронь столиков и комнат в заведениях Кыргызстана.</p><p class="made">Разработано: muradil.ovv studio — Абдусамат Мурадил</p></footer>`);
 
   let kind = '', q = '';
   const list = () => {
